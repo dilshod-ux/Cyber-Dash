@@ -1,0 +1,381 @@
+<!-- <!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <title>Cosmo-Dodge Game</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="game-container">
+        <div id="score">Ball: 0</div>
+        <canvas id="gameCanvas"></canvas>
+        <div id="gameOver" class="hidden">
+            <h1>O'yin Tugadi!</h1>
+            <button onclick="resetGame()">Qayta boshlash</button>
+        </div>
+    </div>
+    <script src="main.js"></script>
+</body>
+</html> -->
+
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cyber Dash - Addictive Game</title>
+    <style>
+        /* CSS: Dizayn va Animatsiyalar */
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0d0d1a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            color: white;
+            touch-action: none; /* Telefonda ekranni qimirlatmaslik uchun */
+        }
+
+        #game-container {
+            position: relative;
+            width: 400px;
+            height: 600px;
+            background: linear-gradient(180deg, #1a1a2e 0%, #0f0f1b 100%);
+            box-shadow: 0 0 40px rgba(0, 229, 255, 0.2);
+            border: 2px solid #00e5ff;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #score-board {
+            font-size: 50px;
+            font-weight: 900;
+            text-align: center;
+            margin-top: 20px;
+            color: #fff;
+            text-shadow: 0 0 15px #00e5ff, 0 0 30px #00e5ff;
+            z-index: 10;
+        }
+
+        #menu {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(13, 13, 26, 0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: all;
+            transition: opacity 0.3s ease;
+            backdrop-filter: blur(5px);
+        }
+
+        #menu.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        h1 {
+            color: #ff0055;
+            text-shadow: 0 0 20px #ff0055;
+            font-size: 42px;
+            margin: 0 0 10px 0;
+            text-transform: uppercase;
+        }
+
+        p {
+            color: #a0a0b5;
+            text-align: center;
+            margin-bottom: 40px;
+            font-size: 16px;
+        }
+
+        button {
+            background: #00e5ff;
+            color: #000;
+            border: none;
+            padding: 15px 40px;
+            font-size: 22px;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 0 20px #00e5ff;
+            transition: all 0.2s;
+            text-transform: uppercase;
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="ui-layer">
+            <div id="score-board">0</div>
+        </div>
+        
+        <canvas id="gameCanvas" width="400" height="600"></canvas>
+        
+        <div id="menu">
+            <h1>Cyber Dash</h1>
+            <p id="high-score-text">Ekranga bosing yoki bo'sh joyni (Space) bosing</p>
+            <button id="start-btn" onclick="startGame()">O'ynash</button>
+        </div>
+    </div>
+
+    <script>
+        /* JavaScript: O'yin mexanikasi va mantig'i */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score-board');
+        const menu = document.getElementById('menu');
+        const highScoreText = document.getElementById('high-score-text');
+
+        // O'yin sozlamalari
+        let frames = 0;
+        let score = 0;
+        let highScore = localStorage.getItem('cyberDashHighScore') || 0;
+        let gameActive = false;
+        let gameSpeed = 3.5;
+
+        // O'yinchi (Kubik)
+        const player = {
+            x: 80,
+            y: 250,
+            size: 20,
+            velocity: 0,
+            gravity: 0.4,
+            jumpStrength: -7,
+            
+            draw() {
+                ctx.fillStyle = '#ff0055';
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#ff0055';
+                ctx.fillRect(this.x, this.y, this.size, this.size);
+                ctx.shadowBlur = 0; // Boshqa narsalarga ta'sir qilmasligi uchun
+            },
+            
+            update() {
+                this.velocity += this.gravity;
+                this.y += this.velocity;
+
+                // Yerga yoki shiftga ursa yutqazadi
+                if (this.y + this.size >= canvas.height || this.y <= 0) {
+                    gameOver();
+                }
+            },
+            
+            jump() {
+                this.velocity = this.jumpStrength;
+            }
+        };
+
+        
+
+        // To'siqlar (Quvurlar)
+        const obstacles = {
+            list: [],
+            width: 40,
+            gap: 160, // Teshik kattaligi (kichraytirsangiz qiyinlashadi)
+            
+            draw() {
+                ctx.fillStyle = '#00e5ff';
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#00e5ff';
+                
+                for (let i = 0; i < this.list.length; i++) {
+                    let obs = this.list[i];
+                    // Yuqori to'siq
+                    ctx.fillRect(obs.x, 0, this.width, obs.topHeight);
+                    // Pastki to'siq
+                    ctx.fillRect(obs.x, obs.topHeight + this.gap, this.width, canvas.height - obs.topHeight - this.gap);
+                }
+                ctx.shadowBlur = 0;
+            },
+            
+            update() {
+                // Yangi to'siq qo'shish
+                if (frames % 90 === 0) {
+                    let minHeight = 50;
+                    let maxHeight = canvas.height - this.gap - minHeight;
+                    let topHeight = Math.floor(Math.random() * (maxHeight - minHeight + 1) + minHeight);
+                    
+                    this.list.push({
+                        x: canvas.width,
+                        topHeight: topHeight,
+                        passed: false
+                    });
+                }
+
+                for (let i = 0; i < this.list.length; i++) {
+                    let obs = this.list[i];
+                    obs.x -= gameSpeed;
+
+                    // To'qnashuvni tekshirish (Kritik qism)
+                    if (player.x + player.size > obs.x && player.x < obs.x + this.width) {
+                        if (player.y < obs.topHeight || player.y + player.size > obs.topHeight + this.gap) {
+                            gameOver();
+                        }
+                    }
+
+                    // Ball qo'shish
+                    if (obs.x + this.width < player.x && !obs.passed) {
+                        score++;
+                        scoreElement.innerText = score;
+                        obs.passed = true;
+                        
+                        // O'yin borgan sari tezlashadi
+                        if(score % 5 === 0) gameSpeed += 0.2; 
+                    }
+
+                    // Ekranda chiqqanlarini o'chirish
+                    if (obs.x + this.width < 0) {
+                        this.list.shift();
+                        i--;
+                    }
+                }
+            },
+            
+            reset() {
+                this.list = [];
+            }
+        };
+
+        // Zarrachalar (Portlash effekti)
+        let particles = [];
+        function createParticles() {
+            for(let i=0; i<30; i++) {
+                particles.push({
+                    x: player.x + player.size/2,
+                    y: player.y + player.size/2,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    size: Math.random() * 5 + 2,
+                    life: 1
+                });
+            }
+        }
+
+        function drawParticles() {
+            ctx.fillStyle = '#ff0055';
+            for(let i=0; i<particles.length; i++) {
+                let p = particles[i];
+                ctx.globalAlpha = p.life;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+                ctx.fill();
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.05;
+                if(p.life <= 0) {
+                    particles.splice(i, 1);
+                    i--;
+                }
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        // Asosiy o'yin tsikli
+        function loop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Fon uchun panjara (grid) effekti
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+            ctx.lineWidth = 1;
+            for(let i=0; i<canvas.width; i+=40) {
+                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+            }
+
+            if (gameActive) {
+                obstacles.update();
+                player.update();
+                frames++;
+            }
+
+            obstacles.draw();
+            
+            if (gameActive || particles.length === 0) {
+                player.draw();
+            }
+            
+            drawParticles();
+
+            if (gameActive || particles.length > 0) {
+                requestAnimationFrame(loop);
+            }
+        }
+
+        // Boshqaruv
+        function handleInput() {
+            if (gameActive) {
+                player.jump();
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') handleInput();
+        });
+        canvas.addEventListener('mousedown', handleInput);
+        canvas.addEventListener('touchstart', handleInput);
+
+        // O'yinni boshlash
+        function startGame() {
+            player.y = 250;
+            player.velocity = 0;
+            obstacles.reset();
+            score = 0;
+            gameSpeed = 3.5;
+            frames = 0;
+            scoreElement.innerText = score;
+            gameActive = true;
+            particles = [];
+            menu.classList.add('hidden');
+            loop();
+        }
+
+        // O'yin tugashi
+        function gameOver() {
+            gameActive = false;
+            createParticles(); // Portlash!
+            
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('cyberDashHighScore', highScore);
+            }
+            
+            setTimeout(() => {
+                highScoreText.innerText = `Rekord: ${highScore} | Sizning ballingiz: ${score}`;
+                menu.classList.remove('hidden');
+            }, 800); // Portlash ko'rinishi uchun biroz kutish
+        }
+
+        // Boshlang'ich kadrni chizib qo'yish
+        highScoreText.innerText = `Ekranga bosing. Rekord: ${highScore}`;
+        player.draw();
+    </script>
+</body>
+</html>
